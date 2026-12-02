@@ -1,0 +1,102 @@
+========================================================================
+               AHOY E-COMMERCE - GUIA RAPIDO DA EQUIPE
+========================================================================
+Pre-requisito unico: ter Java JDK 21 ou superior instalado.
+(Nao precisa instalar Maven: o projeto ja inclui o Maven Wrapper!)
+
+------------------------------------------------------------------------
+1. JEITO MAIS RAPIDO (1 CLIQUE OU 1 COMANDO)
+------------------------------------------------------------------------
+  [Windows] (entre nesta pasta "_INICIO_RAPIDO_AHOY" e clique 2x)
+    - Rodar o site:        rodar.bat        (ou .\_INICIO_RAPIDO_AHOY\rodar.bat)
+    - Rodar os testes:     testar.bat       (ou .\_INICIO_RAPIDO_AHOY\testar.bat)
+    - Rodar com MySQL:     rodar-mysql.bat  (precisa do Docker aberto)
+
+  [Linux / Mac / Git Bash]
+    - Dar permissao 1x:    chmod +x mvnw _INICIO_RAPIDO_AHOY/rodar.sh
+    - Rodar o site:        ./_INICIO_RAPIDO_AHOY/rodar.sh
+    - Rodar os testes:     ./_INICIO_RAPIDO_AHOY/rodar.sh test
+    - Rodar com MySQL:     ./_INICIO_RAPIDO_AHOY/rodar.sh mysql
+
+  --> Depois de iniciar, abra no navegador:  http://localhost:8080
+  --> Para parar o servidor:                 Ctrl + C
+
+
+------------------------------------------------------------------------
+2. PARA QUEM USA VS CODE (SEM PRECISAR DE INTELLIJ)
+------------------------------------------------------------------------
+  A pasta ".vscode" ja esta configurada para toda a equipe:
+    1) Abra a pasta raiz do projeto no VS Code.
+    2) Aceite a notificacao "Install Recommended Extensions"
+       (Extension Pack for Java + Spring Boot Extension Pack).
+    3) Escolha como preferir rodar:
+       - Aperte F5 (aba Run and Debug -> "Ahoy - Rodar Aplicacao (H2)"), OU
+       - Pressione Ctrl+Shift+P -> "Tasks: Run Task" ->
+         "Ahoy: Rodar Servidor (H2)" ou "Ahoy: Rodar Testes".
+
+
+------------------------------------------------------------------------
+3. COMANDOS MANUAIS NO TERMINAL (SE PREFERIR)
+------------------------------------------------------------------------
+  [Windows PowerShell] (so precisa do $env:JAVA_HOME se nao estiver no sistema)
+    $env:JAVA_HOME = (Get-ChildItem "C:\Program Files\Java\jdk*" | Select-Object -Last 1).FullName
+    .\mvnw.cmd spring-boot:run      (subir o site com banco H2 local)
+    .\mvnw.cmd test                 (rodar todos os testes)
+    .\mvnw.cmd clean package        (gerar o .jar final)
+
+  [Linux / Mac]
+    ./mvnw spring-boot:run
+    ./mvnw test
+    ./mvnw clean package
+
+
+------------------------------------------------------------------------
+4. RODAR COM MYSQL (DOCKER)
+------------------------------------------------------------------------
+  docker compose up -d                                        (sobe o MySQL 8)
+  .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql" (Windows)
+  ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql     (Linux/Mac)
+  docker compose down                                         (desliga o MySQL)
+
+
+------------------------------------------------------------------------
+5. CONTAS PRONTAS PARA TESTAR NO SITE
+------------------------------------------------------------------------
+  [Cliente]       cliente@ahoy.com.br   | Senha: Cliente@123
+  [Vendedor]      vendedor@ahoy.com.br  | Senha: Vendedor@123
+  [Admin Master]  master@ahoy.com.br    | Senha: Master@123
+
+  Dica Cartao: titular "RECUSADO" simula erro de pagamento recusado.
+  Console H2:  http://localhost:8080/h2-console
+               JDBC URL: jdbc:h2:file:./data/ahoy | User: sa | Senha: (vazio)
+
+
+------------------------------------------------------------------------
+6. GIT / GITHUB (PARA A EQUIPE)
+------------------------------------------------------------------------
+  Repositorio: https://github.com/4zevil/Ahoy.git
+
+  [Quem vai clonar o projeto ja pronto]
+    git clone https://github.com/4zevil/Ahoy.git
+    cd Ahoy
+    .\_INICIO_RAPIDO_AHOY\rodar.bat   (ou ./_INICIO_RAPIDO_AHOY/rodar.sh)
+
+  [Primeira vez subindo esta pasta para a sua branch (ex: Zyon)]
+    git init
+    git remote add origin https://github.com/4zevil/Ahoy.git
+    git fetch origin
+    git checkout -b Zyon
+    git status
+    git add .
+    git commit -m "feat: implementa aplicacao completa Ahoy (Spring Boot + Frontend + Testes)"
+    git push -u origin Zyon
+
+  [Dia a dia]
+    git pull origin Zyon
+    git add .
+    git commit -m "descricao da alteracao"
+    git push
+
+  [Windows: se a porta 8080 ficar presa apos fechar o terminal errado]
+    Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+========================================================================

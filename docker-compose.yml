@@ -1,0 +1,17 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: ahoy-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ahoy
+      MYSQL_USER: ahoy
+      MYSQL_PASSWORD: ahoy_password
+      MYSQL_ROOT_PASSWORD: root_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - ahoy_mysql_data:/var/lib/mysql
+
+volumes:
+  ahoy_mysql_data:

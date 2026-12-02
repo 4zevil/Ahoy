@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Ahoy - Rodar Aplicacao (H2)",
+      "request": "launch",
+      "mainClass": "br.com.ahoy.AhoyApplication",
+      "projectName": "ahoy-ecommerce"
+    },
+    {
+      "type": "java",
+      "name": "Ahoy - Rodar Aplicacao (MySQL)",
+      "request": "launch",
+      "mainClass": "br.com.ahoy.AhoyApplication",
+      "projectName": "ahoy-ecommerce",
+      "args": "--spring.profiles.active=mysql"
+    }
+  ]
+}

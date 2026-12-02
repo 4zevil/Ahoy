@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ahoy — Marketplace Seguro</title>
+    <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <button class="brand" id="btnHome" type="button">
+                <span class="brand-mark">⚓</span>
+                <span class="brand-name">ahoy</span>
+                <span class="brand-tag">e-commerce</span>
+            </button>
+
+            <nav class="nav-links" id="navLinks"></nav>
+
+            <div class="user-area" id="userArea"></div>
+        </div>
+    </header>
+
+    <main class="container main-content">
+        <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+        <!-- VIEW: VITRINE PÚBLICA (UC002) -->
+        <section id="view-vitrine" class="view">
+            <div class="hero-banner">
+                <div>
+                    <h1>Compre com segurança e transparência</h1>
+                    <p>Anunciantes verificados, proteção contra fraudes e controle completo do pedido à entrega.</p>
+                </div>
+                <form id="formBusca" class="search-bar">
+                    <input type="text" id="buscaTermo" placeholder="Buscar produtos por nome ou descrição...">
+                    <select id="buscaCategoria">
+                        <option value="">Todas as categorias</option>
+                    </select>
+                    <input type="number" id="buscaPrecoMin" placeholder="Preço mín." min="0" step="0.01">
+                    <input type="number" id="buscaPrecoMax" placeholder="Preço máx." min="0" step="0.01">
+                    <label class="checkbox-inline">
+                        <input type="checkbox" id="buscaEmEstoque"> Em estoque
+                    </label>
+                    <button type="submit" class="btn btn-primary">Buscar</button>
+                    <button type="button" id="btnLimparBusca" class="btn btn-ghost">Limpar</button>
+                </form>
+            </div>
+
+            <div id="produtosGrid" class="products-grid"></div>
+        </section>
+
+        <!-- VIEW: AUTENTICAÇÃO E CADASTRO (UC001, UC006, UC010, UC014-UC016) -->
+        <section id="view-auth" class="view hidden">
+            <div class="auth-wrapper">
+                <div class="tabs" id="authTabs">
+                    <button type="button" class="tab active" data-auth-tab="login">Entrar</button>
+                    <button type="button" class="tab" data-auth-tab="cadCliente">Cadastrar Cliente</button>
+                    <button type="button" class="tab" data-auth-tab="cadVendedor">Cadastrar Vendedor</button>
+                    <button type="button" class="tab" data-auth-tab="reenviar">Reenviar Ativação</button>
+                    <button type="button" class="tab" data-auth-tab="ativarAdmin">Ativar Admin</button>
+                </div>
+
+                <div id="authFeedback" class="alert hidden"></div>
+
+                <!-- TAB: LOGIN -->
+                <form id="formLogin" class="card form-grid auth-panel" data-panel="login">
+                    <h2>Acessar minha conta</h2>
+                    <div class="demo-bar">
+                        <span>Contas demo:</span>
+                        <button type="button" class="btn btn-xs btn-outline" data-demo="cliente@ahoy.com.br|Cliente@123">Cliente</button>
+                        <button type="button" class="btn btn-xs btn-outline" data-demo="vendedor@ahoy.com.br|Vendedor@123">Vendedor</button>
+                        <button type="button" class="btn btn-xs btn-outline" data-demo="master@ahoy.com.br|Master@123">Admin Master</button>
+                    </div>
+                    <label>E-mail
+                        <input type="email" name="email" required placeholder="seu@email.com">
+                    </label>
+                    <label>Senha
+                        <input type="password" name="senha" required placeholder="••••••">
+                    </label>
+                    <label>Perfil (opcional)
+                        <select name="perfilEsperado">
+                            <option value="">Detectar automaticamente</option>
+                            <option value="CLIENTE">Cliente</option>
+                            <option value="VENDEDOR">Vendedor</option>
+                            <option value="ADMIN">Administrador</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+                </form>
+
+                <!-- TAB: CADASTRO CLIENTE (UC001) -->
+                <form id="formCadCliente" class="card form-grid auth-panel hidden" data-panel="cadCliente">
+                    <h2>Criar conta de Cliente</h2>
+                    <div class="grid-2">
+                        <label>Nome completo *<input type="text" name="nome" required></label>
+                        <label>E-mail *<input type="email" name="email" required></label>
+                        <label>CPF *<input type="text" name="cpf" required placeholder="Somente números ou 000.000.000-00"></label>
+                        <label>Telefone *<input type="text" name="telefone" required placeholder="(79) 99999-0000"></label>
+                        <label>Senha * (mín. 6, letra + número)<input type="password" name="senha" required></label>
+                        <label>Confirmar senha *<input type="password" name="confirmacaoSenha" required></label>
+                    </div>
+                    <h3>Endereço principal</h3>
+                    <div class="grid-3">
+                        <label class="col-span-2">Logradouro *<input type="text" name="logradouro" required></label>
+                        <label>Número *<input type="text" name="numero" required></label>
+                        <label>Complemento<input type="text" name="complemento"></label>
+                        <label>Bairro *<input type="text" name="bairro" required></label>
+                        <label>Cidade *<input type="text" name="cidade" required></label>
+                        <label>UF *<input type="text" name="uf" maxlength="2" required placeholder="SE"></label>
+                        <label>CEP *<input type="text" name="cep" required placeholder="49000000"></label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Cadastrar Cliente</button>
+                </form>
+
+                <!-- TAB: CADASTRO VENDEDOR (UC006) -->
+                <form id="formCadVendedor" class="card form-grid auth-panel hidden" data-panel="cadVendedor">
+                    <h2>Criar conta de Vendedor</h2>
+                    <div class="grid-2">
+                        <label>Nome do responsável *<input type="text" name="nome" required></label>
+                        <label>Nome da loja *<input type="text" name="nomeLoja" required></label>
+                        <label>E-mail *<input type="email" name="email" required></label>
+                        <label>CPF *<input type="text" name="cpf" required></label>
+                        <label>Telefone *<input type="text" name="telefone" required></label>
+                        <label>Senha * (mín. 6, letra + número)<input type="password" name="senha" required></label>
+                        <label>Confirmar senha *<input type="password" name="confirmacaoSenha" required></label>
+                    </div>
+                    <h3>Endereço comercial / residencial</h3>
+                    <div class="grid-3">
+                        <label class="col-span-2">Logradouro *<input type="text" name="logradouro" required></label>
+                        <label>Número *<input type="text" name="numero" required></label>
+                        <label>Complemento<input type="text" name="complemento"></label>
+                        <label>Bairro *<input type="text" name="bairro" required></label>
+                        <label>Cidade *<input type="text" name="cidade" required></label>
+                        <label>UF *<input type="text" name="uf" maxlength="2" required placeholder="SE"></label>
+                        <label>CEP *<input type="text" name="cep" required placeholder="49000000"></label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Cadastrar Vendedor</button>
+                </form>
+
+                <!-- TAB: REENVIAR ATIVAÇÃO -->
+                <form id="formReenviar" class="card form-grid auth-panel hidden" data-panel="reenviar">
+                    <h2>Reenviar link de ativação</h2>
+                    <label>E-mail cadastrado
+                        <input type="email" name="email" required placeholder="seu@email.com">
+                    </label>
+                    <button type="submit" class="btn btn-primary">Gerar novo link</button>
+                </form>
+
+                <!-- TAB: ATIVAR ADMIN (UC010) -->
+                <form id="formAtivarAdmin" class="card form-grid auth-panel hidden" data-panel="ativarAdmin">
+                    <h2>Ativar conta de Administrador</h2>
+                    <label>Token de ativação *<input type="text" name="token" id="inputTokenAdmin" required></label>
+                    <label>Nova senha * (mín. 6, letra + número)<input type="password" name="senha" required></label>
+                    <label>Confirmar senha *<input type="password" name="confirmacaoSenha" required></label>
+                    <button type="submit" class="btn btn-primary">Definir senha e ativar</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- VIEW: CLIENTE - CARRINHO & CHECKOUT (UC003, UC004, UC017, UC018) -->
+        <section id="view-carrinho" class="view hidden">
+            <div class="section-header">
+                <h2>Meu Carrinho</h2>
+                <button type="button" id="btnLimparCarrinho" class="btn btn-ghost">Esvaziar carrinho</button>
+            </div>
+            <div id="carrinhoConteudo" class="checkout-layout"></div>
+        </section>
+
+        <!-- VIEW: CLIENTE - MEUS PEDIDOS (RF14, RF15, RF25, UC018) -->
+        <section id="view-pedidos" class="view hidden">
+            <div class="section-header">
+                <h2>Meus Pedidos</h2>
+            </div>
+            <div id="pedidosLista" class="stack"></div>
+        </section>
+
+        <!-- VIEW: CLIENTE - ENDEREÇOS (RF17) -->
+        <section id="view-enderecos" class="view hidden">
+            <div class="section-header">
+                <h2>Meus Endereços de Entrega</h2>
+            </div>
+            <div class="split-2">
+                <div id="enderecosLista" class="stack"></div>
+                <form id="formNovoEndereco" class="card form-grid">
+                    <h3>Novo endereço</h3>
+                    <label>Logradouro *<input type="text" name="logradouro" required></label>
+                    <div class="grid-2">
+                        <label>Número *<input type="text" name="numero" required></label>
+                        <label>Complemento<input type="text" name="complemento"></label>
+                    </div>
+                    <div class="grid-2">
+                        <label>Bairro *<input type="text" name="bairro" required></label>
+                        <label>Cidade *<input type="text" name="cidade" required></label>
+                    </div>
+                    <div class="grid-2">
+                        <label>UF *<input type="text" name="uf" maxlength="2" required placeholder="SE"></label>
+                        <label>CEP *<input type="text" name="cep" required placeholder="49000000"></label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Salvar endereço</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- VIEW: CLIENTE - MINHAS DENÚNCIAS (UC005) -->
+        <section id="view-minhas-denuncias" class="view hidden">
+            <div class="section-header">
+                <h2>Minhas Denúncias</h2>
+            </div>
+            <div id="minhasDenunciasLista" class="stack"></div>
+        </section>
+
+        <!-- VIEW: VENDEDOR - PRODUTOS (UC007, UC008) -->
+        <section id="view-vendedor-produtos" class="view hidden">
+            <div class="section-header">
+                <h2>Meus Anúncios de Produtos</h2>
+                <button type="button" id="btnNovoProduto" class="btn btn-primary">+ Novo Produto</button>
+            </div>
+            <div id="vendedorAlertaBancario" class="alert alert-warn hidden"></div>
+            <div id="vendedorProdutosLista" class="products-grid"></div>
+        </section>
+
+        <!-- VIEW: VENDEDOR - VENDAS (UC009) -->
+        <section id="view-vendedor-vendas" class="view hidden">
+            <div class="section-header">
+                <h2>Minhas Vendas e Repasses</h2>
+            </div>
+            <div id="vendedorVendasAlerta" class="alert alert-warn hidden"></div>
+            <div class="stats-row" id="vendedorVendasStats"></div>
+            <form id="formFiltroVendas" class="card filter-bar">
+                <label>Início<input type="date" name="dataInicio"></label>
+                <label>Fim<input type="date" name="dataFim"></label>
+                <label>Status
+                    <select name="statusPedido">
+                        <option value="">Todos</option>
+                        <option value="APROVADO">APROVADO</option>
+                        <option value="ENVIADO">ENVIADO</option>
+                        <option value="ENTREGUE">ENTREGUE</option>
+                        <option value="CANCELADO">CANCELADO</option>
+                    </select>
+                </label>
+                <label>Produto
+                    <select name="produtoId" id="filtroVendaProduto">
+                        <option value="">Todos</option>
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary">Filtrar</button>
+            </form>
+            <div id="vendedorVendasTabela" class="card table-wrap"></div>
+        </section>
+
+        <!-- VIEW: VENDEDOR - DADOS BANCÁRIOS (UC019) -->
+        <section id="view-vendedor-banco" class="view hidden">
+            <div class="section-header">
+                <h2>Validação de Dados Bancários</h2>
+            </div>
+            <div class="split-2">
+                <div id="dadosBancariosResumo" class="card"></div>
+                <form id="formDadosBancarios" class="card form-grid">
+                    <h3>Atualizar e validar conta</h3>
+                    <label>Código do Banco (3 dígitos) *<input type="text" name="banco" maxlength="3" required placeholder="341"></label>
+                    <label>Agência (4 dígitos) *<input type="text" name="agencia" maxlength="4" required placeholder="1234"></label>
+                    <label>Conta (5 a 12 dígitos) *<input type="text" name="conta" required placeholder="123456"></label>
+                    <label>CPF/CNPJ do titular (igual ao do vendedor) *<input type="text" name="documentoTitular" required></label>
+                    <button type="submit" class="btn btn-primary">Validar e Salvar</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- VIEW: ADMIN - DENÚNCIAS (UC013) -->
+        <section id="view-admin-denuncias" class="view hidden">
+            <div class="section-header">
+                <h2>Moderação de Denúncias</h2>
+            </div>
+            <form id="formFiltroDenuncias" class="card filter-bar">
+                <label>Status
+                    <select name="status">
+                        <option value="">Todos</option>
+                        <option value="EM_ANALISE">EM_ANALISE</option>
+                        <option value="PROCEDENTE">PROCEDENTE</option>
+                        <option value="IMPROCEDENTE">IMPROCEDENTE</option>
+                    </select>
+                </label>
+                <label>Tipo de Alvo
+                    <select name="tipoAlvo">
+                        <option value="">Todos</option>
+                        <option value="PRODUTO">PRODUTO</option>
+                        <option value="VENDEDOR">VENDEDOR</option>
+                    </select>
+                </label>
+                <label>Início<input type="date" name="dataInicio"></label>
+                <label>Fim<input type="date" name="dataFim"></label>
+                <button type="submit" class="btn btn-primary">Filtrar</button>
+            </form>
+            <div id="adminDenunciasLista" class="stack"></div>
+        </section>
+
+        <!-- VIEW: ADMIN - MODERAÇÃO DE CONTAS E ANÚNCIOS (UC011, UC012) -->
+        <section id="view-admin-moderacao" class="view hidden">
+            <div class="section-header">
+                <h2>Contas e Anúncios</h2>
+            </div>
+            <div class="stack">
+                <div class="card table-wrap">
+                    <h3>Usuários cadastrados</h3>
+                    <div id="adminUsuariosTabela"></div>
+                </div>
+                <div class="card table-wrap">
+                    <h3>Anúncios cadastrados</h3>
+                    <div id="adminProdutosTabela"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW: ADMIN - CATEGORIAS (RF10) -->
+        <section id="view-admin-categorias" class="view hidden">
+            <div class="section-header">
+                <h2>Gerenciar Categorias</h2>
+            </div>
+            <div class="split-2">
+                <div id="adminCategoriasLista" class="stack"></div>
+                <form id="formCategoria" class="card form-grid">
+                    <h3 id="tituloFormCategoria">Nova Categoria</h3>
+                    <input type="hidden" name="id" id="categoriaEditId">
+                    <label>Nome *<input type="text" name="nome" id="categoriaNome" required></label>
+                    <label>Descrição<textarea name="descricao" id="categoriaDescricao" rows="3"></textarea></label>
+                    <div class="btn-row">
+                        <button type="submit" class="btn btn-primary">Salvar</button>
+                        <button type="button" id="btnCancelarCategoria" class="btn btn-ghost hidden">Cancelar edição</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- VIEW: ADMIN - PEDIDOS -->
+        <section id="view-admin-pedidos" class="view hidden">
+            <div class="section-header">
+                <h2>Pedidos da Plataforma</h2>
+            </div>
+            <div id="adminPedidosLista" class="stack"></div>
+        </section>
+
+        <!-- VIEW: ADMIN MASTER - NOVO ADMINISTRADOR (UC010) -->
+        <section id="view-admin-admins" class="view hidden">
+            <div class="section-header">
+                <h2>Cadastrar Administrador (Master)</h2>
+            </div>
+            <div class="split-2">
+                <form id="formNovoAdmin" class="card form-grid">
+                    <h3>Pré-cadastrar novo administrador</h3>
+                    <label>Nome *<input type="text" name="nome" required></label>
+                    <label>E-mail *<input type="email" name="email" required></label>
+                    <label>Nível de acesso *
+                        <select name="nivelAcesso">
+                            <option value="COMUM">COMUM</option>
+                            <option value="MASTER">MASTER</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary">Gerar convite de ativação</button>
+                </form>
+                <div id="novoAdminResultado" class="card">
+                    <p class="muted">O link de ativação gerado aparecerá aqui para ser compartilhado com o novo administrador.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL GENÉRICO REUTILIZÁVEL (DRY) -->
+    <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modalTitle">Detalhes</h3>
+                <button type="button" id="modalClose" class="btn-icon" aria-label="Fechar">✕</button>
+            </div>
+            <div id="modalBody" class="modal-body"></div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/app.js"></script>
+</body>
+</html>
