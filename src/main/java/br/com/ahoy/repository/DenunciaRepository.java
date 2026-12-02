@@ -1,7 +1,6 @@
 package br.com.ahoy.repository;
 
 import br.com.ahoy.domain.enums.StatusDenuncia;
-import br.com.ahoy.domain.enums.TipoAlvoDenuncia;
 import br.com.ahoy.domain.model.Denuncia;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -19,7 +18,24 @@ public interface DenunciaRepository extends JpaRepository<Denuncia, Long> {
     Optional<Denuncia> findFirstByDenuncianteIdAndVendedorDenunciadoIdAndStatus(
             Long clienteId, Long vendedorId, StatusDenuncia status);
 
-    List<Denuncia> findByDenuncianteIdOrderByDataHoraDesc(Long clienteId);
+    @Query("""
+            SELECT d FROM Denuncia d
+            JOIN FETCH d.denunciante den
+            LEFT JOIN FETCH d.produtoDenunciado p
+            LEFT JOIN FETCH d.vendedorDenunciado v
+            WHERE den.id = :clienteId
+            ORDER BY d.dataHora DESC
+            """)
+    List<Denuncia> findByDenuncianteIdOrderByDataHoraDesc(@Param("clienteId") Long clienteId);
+
+    @Query("""
+            SELECT d FROM Denuncia d
+            JOIN FETCH d.denunciante den
+            LEFT JOIN FETCH d.produtoDenunciado p
+            LEFT JOIN FETCH d.vendedorDenunciado v
+            WHERE d.id = :id
+            """)
+    Optional<Denuncia> findByIdComDetalhes(@Param("id") Long id);
 
     @Query("""
             SELECT d FROM Denuncia d
@@ -27,16 +43,16 @@ public interface DenunciaRepository extends JpaRepository<Denuncia, Long> {
             LEFT JOIN FETCH d.produtoDenunciado p
             LEFT JOIN FETCH d.vendedorDenunciado v
             WHERE (:status IS NULL OR d.status = :status)
-              AND (:tipoAlvo IS NULL
-                   OR (:tipoAlvo = br.com.ahoy.domain.enums.TipoAlvoDenuncia.PRODUTO AND p IS NOT NULL)
-                   OR (:tipoAlvo = br.com.ahoy.domain.enums.TipoAlvoDenuncia.VENDEDOR AND v IS NOT NULL))
+              AND (:apenasProduto = false OR p IS NOT NULL)
+              AND (:apenasVendedor = false OR v IS NOT NULL)
               AND (:inicio IS NULL OR d.dataHora >= :inicio)
               AND (:fim IS NULL OR d.dataHora <= :fim)
             ORDER BY d.dataHora DESC
             """)
     List<Denuncia> buscarComFiltros(
             @Param("status") StatusDenuncia status,
-            @Param("tipoAlvo") TipoAlvoDenuncia tipoAlvo,
+            @Param("apenasProduto") boolean apenasProduto,
+            @Param("apenasVendedor") boolean apenasVendedor,
             @Param("inicio") LocalDateTime inicio,
             @Param("fim") LocalDateTime fim
     );

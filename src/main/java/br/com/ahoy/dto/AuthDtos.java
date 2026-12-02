@@ -3,7 +3,11 @@ package br.com.ahoy.dto;
 import br.com.ahoy.domain.enums.NivelAcesso;
 import br.com.ahoy.domain.enums.StatusConta;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
+import java.math.BigDecimal;
 
 public final class AuthDtos {
     private AuthDtos() {}
@@ -88,6 +92,12 @@ public final class AuthDtos {
             String mensagem
     ) {}
 
+    public record AtualizarSaldoRequest(
+            @NotNull @DecimalMin("0.00") BigDecimal saldo
+    ) {}
+
+    public record SaldoResponse(BigDecimal saldo) {}
+
     public record LoginResponse(
             String token,
             Long usuarioId,
@@ -96,7 +106,8 @@ public final class AuthDtos {
             String perfil,
             NivelAcesso nivelAcesso,
             Boolean dadosBancariosValidados,
-            String nomeLoja
+            String nomeLoja,
+            BigDecimal saldo
     ) {}
 
     public record UsuarioResumoResponse(
@@ -110,6 +121,7 @@ public final class AuthDtos {
             String motivoSuspensao,
             String nomeLoja,
             Boolean dadosBancariosValidados,
-            NivelAcesso nivelAcesso
+            NivelAcesso nivelAcesso,
+            BigDecimal saldo
     ) {}
 }

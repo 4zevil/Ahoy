@@ -104,13 +104,15 @@ public class Pedido {
         if (this.status == StatusPedido.ENVIADO || this.status == StatusPedido.ENTREGUE) {
             throw new RegraDeNegocioException("Pedidos já enviados ou entregues não podem ser cancelados (RF14).");
         }
+        boolean pagamentoAprovado = this.pagamento.getStatus() == StatusPagamento.APROVADO;
         for (ItemPedido item : this.itens) {
             item.getProduto().reporEstoque(item.getQuantidade());
-            if (this.pagamento.getStatus() == StatusPagamento.APROVADO) {
+            if (pagamentoAprovado) {
                 item.getProduto().getVendedor().estornarSaldo(item.calcularSubtotal());
             }
         }
-        if (this.pagamento.getStatus() == StatusPagamento.APROVADO) {
+        if (pagamentoAprovado) {
+            this.cliente.creditarSaldo(this.valorTotal);
             this.pagamento.estornar();
         }
         this.status = StatusPedido.CANCELADO;

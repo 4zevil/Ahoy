@@ -11,6 +11,7 @@ import br.com.ahoy.repository.CarrinhoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -32,7 +33,7 @@ public class CarrinhoService {
     public PedidoDtos.CarrinhoResponse obterCarrinho() {
         Cliente cliente = sharedLookupService.obterClienteAutenticado();
         Carrinho carrinho = obterOuCriarCarrinho(cliente);
-        return toCarrinhoResponse(carrinho);
+        return toCarrinhoResponse(carrinho, cliente);
     }
 
     @Transactional
@@ -42,7 +43,7 @@ public class CarrinhoService {
         Produto produto = sharedLookupService.obterProduto(req.produtoId());
         carrinho.adicionarItem(produto, req.quantidade());
         Carrinho salvo = carrinhoRepository.save(carrinho);
-        return toCarrinhoResponse(salvo);
+        return toCarrinhoResponse(salvo, cliente);
     }
 
     @Transactional
@@ -54,7 +55,7 @@ public class CarrinhoService {
         Carrinho carrinho = obterOuCriarCarrinho(cliente);
         carrinho.alterarQuantidade(produtoId, quantidade);
         Carrinho salvo = carrinhoRepository.save(carrinho);
-        return toCarrinhoResponse(salvo);
+        return toCarrinhoResponse(salvo, cliente);
     }
 
     @Transactional
@@ -63,7 +64,7 @@ public class CarrinhoService {
         Carrinho carrinho = obterOuCriarCarrinho(cliente);
         carrinho.removerItem(produtoId);
         Carrinho salvo = carrinhoRepository.save(carrinho);
-        return toCarrinhoResponse(salvo);
+        return toCarrinhoResponse(salvo, cliente);
     }
 
     @Transactional
@@ -72,7 +73,7 @@ public class CarrinhoService {
         Carrinho carrinho = obterOuCriarCarrinho(cliente);
         carrinho.limpar();
         Carrinho salvo = carrinhoRepository.save(carrinho);
-        return toCarrinhoResponse(salvo);
+        return toCarrinhoResponse(salvo, cliente);
     }
 
     private Carrinho obterOuCriarCarrinho(Cliente cliente) {
@@ -80,16 +81,21 @@ public class CarrinhoService {
                 .orElseGet(() -> carrinhoRepository.save(cliente.obterOuCriarCarrinho()));
     }
 
-    private PedidoDtos.CarrinhoResponse toCarrinhoResponse(Carrinho carrinho) {
+    private PedidoDtos.CarrinhoResponse toCarrinhoResponse(Carrinho carrinho, Cliente cliente) {
         List<PedidoDtos.ItemCarrinhoResponse> itens = carrinho.getItens().stream()
                 .map(this::toItemCarrinhoResponse)
                 .toList();
         boolean possuiIndisponiveis = itens.stream().anyMatch(item -> !item.disponivel());
+        BigDecimal valorTotal = carrinho.calcularTotal();
+        BigDecimal saldoDisponivel = cliente.getSaldo();
+        boolean saldoSuficiente = cliente.temSaldoSuficiente(valorTotal);
         return new PedidoDtos.CarrinhoResponse(
                 carrinho.getId(),
                 itens,
-                carrinho.calcularTotal(),
-                possuiIndisponiveis
+                valorTotal,
+                possuiIndisponiveis,
+                saldoDisponivel,
+                saldoSuficiente
         );
     }
 

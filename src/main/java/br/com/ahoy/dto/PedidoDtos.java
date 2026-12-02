@@ -37,7 +37,9 @@ public final class PedidoDtos {
             Long id,
             List<ItemCarrinhoResponse> itens,
             BigDecimal valorTotal,
-            boolean possuiIndisponiveis
+            boolean possuiIndisponiveis,
+            BigDecimal saldoDisponivel,
+            boolean saldoSuficiente
     ) {}
 
     public record DadosCartaoRequest(

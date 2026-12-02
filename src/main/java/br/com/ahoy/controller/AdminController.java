@@ -55,6 +55,13 @@ public class AdminController {
         return ResponseEntity.ok(adminService.reativarConta(id));
     }
 
+    @PatchMapping("/usuarios/{id}/saldo")
+    public ResponseEntity<AuthDtos.UsuarioResumoResponse> atualizarSaldoCliente(
+            @PathVariable Long id,
+            @Valid @RequestBody AuthDtos.AtualizarSaldoRequest req) {
+        return ResponseEntity.ok(adminService.atualizarSaldoCliente(id, req.saldo()));
+    }
+
     @GetMapping("/produtos")
     public ResponseEntity<List<CatalogoDtos.ProdutoResumoResponse>> listarProdutos() {
         return ResponseEntity.ok(adminService.listarProdutos());
@@ -79,6 +86,29 @@ public class AdminController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim) {
         return ResponseEntity.ok(adminService.listarDenuncias(status, tipoAlvo, dataInicio, dataFim));
+    }
+
+    @PatchMapping("/denuncias/{id}/ler")
+    public ResponseEntity<DenunciaDtos.DenunciaResponse> marcarDenunciaComoLida(@PathVariable Long id) {
+        return ResponseEntity.ok(adminService.marcarDenunciaComoLida(id));
+    }
+
+    @PostMapping("/denuncias/{id}/deixar-passar")
+    public ResponseEntity<Void> deixarPassarDenuncia(@PathVariable Long id) {
+        adminService.deixarPassarDenuncia(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/denuncias/{id}/suspender")
+    public ResponseEntity<DenunciaDtos.DenunciaResponse> suspenderPorDenuncia(
+            @PathVariable Long id,
+            @Valid @RequestBody DenunciaDtos.SuspensaoRequest req) {
+        return ResponseEntity.ok(adminService.suspenderPorDenuncia(id, req.motivo()));
+    }
+
+    @PostMapping("/denuncias/{id}/reverter")
+    public ResponseEntity<DenunciaDtos.DenunciaResponse> reverterDecisaoDenuncia(@PathVariable Long id) {
+        return ResponseEntity.ok(adminService.reverterDecisaoDenuncia(id));
     }
 
     @PatchMapping("/denuncias/{id}/status")

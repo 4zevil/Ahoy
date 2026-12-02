@@ -33,6 +33,8 @@ public final class DenunciaDtos {
             String alvoNome,
             Long denuncianteId,
             String denuncianteNome,
-            boolean jaExistiaEmAberto
+            boolean jaExistiaEmAberto,
+            boolean lida,
+            boolean alvoSuspenso
     ) {}
 }

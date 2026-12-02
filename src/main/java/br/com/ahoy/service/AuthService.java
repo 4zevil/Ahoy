@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
@@ -197,7 +198,10 @@ public class AuthService {
 
         String nomeLoja = null;
         Boolean dadosBancariosValidados = null;
-        if (usuario instanceof Vendedor v) {
+        BigDecimal saldo = null;
+        if (usuario instanceof Cliente c) {
+            saldo = c.getSaldo();
+        } else if (usuario instanceof Vendedor v) {
             nomeLoja = v.getNomeLoja();
             dadosBancariosValidados = v.isDadosBancariosValidados();
         }
@@ -211,7 +215,8 @@ public class AuthService {
                 usuario.getTipoPerfil(),
                 nivelAcesso,
                 dadosBancariosValidados,
-                nomeLoja
+                nomeLoja,
+                saldo
         );
     }
 

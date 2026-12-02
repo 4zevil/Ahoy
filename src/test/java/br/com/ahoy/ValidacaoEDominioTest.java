@@ -125,4 +125,36 @@ class ValidacaoEDominioTest {
         assertEquals(StatusConta.PENDENTE, criado.getStatus());
         assertNotNull(criado.getTokenAtivacao());
     }
+
+    @Test
+    void deveControlarSaldoLimitadoDoClienteEDevolverNoCancelamento() {
+        Cliente cli = new Cliente("Carlos", "carlos@ahoy.com.br", encoder.encode("Senha@123"), "11144477735", "79999990001");
+        assertEquals(new BigDecimal("1000.00"), cli.getSaldo());
+
+        assertThrows(RegraDeNegocioException.class, () -> cli.definirSaldo(new BigDecimal("-1.00")));
+        cli.definirSaldo(new BigDecimal("250.00"));
+        assertTrue(cli.temSaldoSuficiente(new BigDecimal("250.00")));
+        assertFalse(cli.temSaldoSuficiente(new BigDecimal("250.01")));
+        assertThrows(RegraDeNegocioException.class, () -> cli.debitarSaldo(new BigDecimal("250.01")));
+
+        cli.debitarSaldo(new BigDecimal("160.00"));
+        assertEquals(new BigDecimal("90.00"), cli.getSaldo());
+
+        Vendedor vend = new Vendedor("Ana", "Ana Store", "ana2@ahoy.com.br", encoder.encode("Senha@123"), "52998224725", "79999990002");
+        vend.atualizarDadosBancarios(new DadosBancarios("001", "1111", "22222", "52998224725"));
+        vend.ativarDireto();
+        Categoria cat = new Categoria("Livros", "Livros");
+        Produto prod = new Produto("Livro Java", "POO completa", new BigDecimal("80.00"), 10, "/img/l.svg", vend, cat);
+
+        Carrinho carrinho = cli.obterOuCriarCarrinho();
+        carrinho.adicionarItem(prod, 2);
+        PagamentoPix pg = new PagamentoPix(new BigDecimal("160.00"));
+        pg.processar();
+        EnderecoEntrega snap = new Endereco("Rua A", "10", "", "Centro", "Aracaju", "SE", "49000000").paraSnapshot();
+        Pedido pedido = new Pedido(cli, snap, carrinho.getItens(), pg);
+        pedido.confirmar();
+
+        pedido.cancelar();
+        assertEquals(new BigDecimal("250.00"), cli.getSaldo());
+    }
 }

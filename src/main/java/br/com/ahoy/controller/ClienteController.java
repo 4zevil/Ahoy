@@ -36,6 +36,11 @@ public class ClienteController {
         this.denunciaService = denunciaService;
     }
 
+    @GetMapping("/saldo")
+    public ResponseEntity<AuthDtos.SaldoResponse> obterSaldo() {
+        return ResponseEntity.ok(pedidoService.obterSaldoCliente());
+    }
+
     @GetMapping("/enderecos")
     public ResponseEntity<List<AuthDtos.EnderecoResponse>> listarEnderecos() {
         return ResponseEntity.ok(clienteEnderecoService.listarEnderecos());

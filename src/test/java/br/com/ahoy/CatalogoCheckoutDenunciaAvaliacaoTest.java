@@ -248,11 +248,15 @@ class CatalogoCheckoutDenunciaAvaliacaoTest {
                         .header("Authorization", "Bearer " + tokenCliente))
                 .andExpect(status().isBadRequest());
 
-        // Estoque voltou para 3
+        // Estoque voltou para 3 e saldo foi estornado de 250 para 500
         int estoquePosCancel = objectMapper.readTree(
                 mockMvc.perform(get("/api/produtos/" + produtoId)).andReturn().getResponse().getContentAsString()
         ).get("produto").get("estoque").asInt();
         assertEquals(3, estoquePosCancel);
+
+        mockMvc.perform(get("/api/cliente/saldo").header("Authorization", "Bearer " + tokenCliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(500.00));
 
         // 7. Denúncia (UC005 + RN11 + UC005 4b + UC012): duplicada retorna mesmo protocolo
         MvcResult den1 = mockMvc.perform(post("/api/cliente/denuncias")
@@ -291,5 +295,223 @@ class CatalogoCheckoutDenunciaAvaliacaoTest {
                 mockMvc.perform(get("/api/produtos").param("termo", "Webcam")).andReturn().getResponse().getContentAsString()
         );
         assertEquals(0, buscaAposSusp.size());
+    }
+
+    @Test
+    void deveImpedirCompraAcimaDoSaldoDisponivelNaConta() throws Exception {
+        String tokenCliente = login("cliente@ahoy.com.br", "Cliente@123");
+        String tokenAdmin = login("master@ahoy.com.br", "Master@123");
+
+        // Saldo inicial padrão de R$ 1000,00
+        mockMvc.perform(get("/api/cliente/saldo").header("Authorization", "Bearer " + tokenCliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(1000.00));
+
+        JsonNode meCliente = objectMapper.readTree(
+                mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + tokenCliente))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.saldo").value(1000.00))
+                        .andReturn().getResponse().getContentAsString()
+        );
+        long clienteId = meCliente.get("id").asLong();
+
+        // Buscar o Fone Bluetooth Ahoy ANC (R$ 349,90)
+        JsonNode produtos = objectMapper.readTree(
+                mockMvc.perform(get("/api/produtos").param("termo", "Fone Bluetooth"))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString()
+        );
+        long produtoId = produtos.get(0).get("id").asLong();
+        int estoqueInicial = produtos.get(0).get("estoque").asInt();
+
+        long enderecoId = objectMapper.readTree(
+                mockMvc.perform(get("/api/cliente/enderecos").header("Authorization", "Bearer " + tokenCliente))
+                        .andReturn().getResponse().getContentAsString()
+        ).get(0).get("id").asLong();
+
+        // 3 unidades = R$ 1.049,70 (> R$ 1.000,00) -> carrinho indica saldo insuficiente e checkout bloqueia
+        mockMvc.perform(post("/api/cliente/carrinho/itens")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"produtoId": %d, "quantidade": 3}
+                                """.formatted(produtoId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valorTotal").value(1049.70))
+                .andExpect(jsonPath("$.saldoDisponivel").value(1000.00))
+                .andExpect(jsonPath("$.saldoSuficiente").value(false));
+
+        mockMvc.perform(post("/api/cliente/pedidos")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"enderecoId": %d, "tipoPagamento": "PIX", "senhaConfirmacao": "Cliente@123"}
+                                """.formatted(enderecoId)))
+                .andExpect(status().isUnprocessableEntity());
+
+        // Estoque e saldo permanecem intactos
+        int estoquePosBloqueio = objectMapper.readTree(
+                mockMvc.perform(get("/api/produtos/" + produtoId)).andReturn().getResponse().getContentAsString()
+        ).get("produto").get("estoque").asInt();
+        assertEquals(estoqueInicial, estoquePosBloqueio);
+
+        mockMvc.perform(get("/api/cliente/saldo").header("Authorization", "Bearer " + tokenCliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(1000.00));
+
+        // Reduz para 2 unidades = R$ 699,80 (<= R$ 1.000,00) -> compra aprovada e saldo cai para R$ 300,20
+        mockMvc.perform(patch("/api/cliente/carrinho/itens/" + produtoId)
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"quantidade": 2}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldoSuficiente").value(true));
+
+        mockMvc.perform(post("/api/cliente/pedidos")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"enderecoId": %d, "tipoPagamento": "PIX", "senhaConfirmacao": "Cliente@123"}
+                                """.formatted(enderecoId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("APROVADO"));
+
+        mockMvc.perform(get("/api/cliente/saldo").header("Authorization", "Bearer " + tokenCliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(300.20));
+
+        // Tenta comprar mais 1 unidade (R$ 349,90 > R$ 300,20) -> bloqueado
+        mockMvc.perform(post("/api/cliente/carrinho/itens")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"produtoId": %d, "quantidade": 1}
+                                """.formatted(produtoId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldoSuficiente").value(false));
+
+        mockMvc.perform(post("/api/cliente/pedidos")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"enderecoId": %d, "tipoPagamento": "BOLETO", "senhaConfirmacao": "Cliente@123"}
+                                """.formatted(enderecoId)))
+                .andExpect(status().isUnprocessableEntity());
+
+        // Admin ajusta o saldo do cliente para R$ 400,00 e a compra passa com saldo restante de R$ 50,10
+        mockMvc.perform(patch("/api/admin/usuarios/" + clienteId + "/saldo")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"saldo": 400.00}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(400.00));
+
+        mockMvc.perform(post("/api/cliente/pedidos")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"enderecoId": %d, "tipoPagamento": "BOLETO", "senhaConfirmacao": "Cliente@123"}
+                                """.formatted(enderecoId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/cliente/saldo").header("Authorization", "Bearer " + tokenCliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(50.10));
+    }
+
+    @Test
+    void deveExigirLeituraNaDenunciaGuardarSuspensaoParaReversaoESumirAoDeixarPassar() throws Exception {
+        String tokenCliente = login("cliente@ahoy.com.br", "Cliente@123");
+        String tokenAdmin = login("master@ahoy.com.br", "Master@123");
+
+        JsonNode produtos = objectMapper.readTree(
+                mockMvc.perform(get("/api/produtos").param("termo", "Teclado"))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString()
+        );
+        long produtoId = produtos.get(0).get("id").asLong();
+
+        // Cliente abre denúncia -> nasce EM_ANALISE e não lida (lida=false)
+        MvcResult denRes = mockMvc.perform(post("/api/cliente/denuncias")
+                        .header("Authorization", "Bearer " + tokenCliente)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tipoAlvo":"PRODUTO","alvoId":%d,"motivo":"Produto enganoso","descricao":"Especificação incorreta no anúncio."}
+                                """.formatted(produtoId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("EM_ANALISE"))
+                .andExpect(jsonPath("$.lida").value(false))
+                .andReturn();
+        long denunciaId = objectMapper.readTree(denRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Sem ler, não pode deixar passar nem suspender
+        mockMvc.perform(post("/api/admin/denuncias/" + denunciaId + "/deixar-passar")
+                        .header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/admin/denuncias/" + denunciaId + "/suspender")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"motivo":"Tentativa sem ler"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // Admin lê a denúncia
+        mockMvc.perform(patch("/api/admin/denuncias/" + denunciaId + "/ler")
+                        .header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lida").value(true));
+
+        // Admin suspende pela denúncia -> anúncio é suspenso e denúncia fica guardada como PROCEDENTE
+        mockMvc.perform(post("/api/admin/denuncias/" + denunciaId + "/suspender")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"motivo":"Anúncio com descrição divergente"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PROCEDENTE"))
+                .andExpect(jsonPath("$.alvoSuspenso").value(true));
+
+        assertEquals(0, objectMapper.readTree(
+                mockMvc.perform(get("/api/produtos").param("termo", "Teclado")).andReturn().getResponse().getContentAsString()
+        ).size());
+
+        JsonNode listaPosSusp = objectMapper.readTree(
+                mockMvc.perform(get("/api/admin/denuncias").header("Authorization", "Bearer " + tokenAdmin))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString()
+        );
+        assertEquals(1, listaPosSusp.size());
+        assertEquals("PROCEDENTE", listaPosSusp.get(0).get("status").asText());
+
+        // Admin volta atrás na decisão -> anúncio é reativado e denúncia volta para análise (lida=true)
+        mockMvc.perform(post("/api/admin/denuncias/" + denunciaId + "/reverter")
+                        .header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EM_ANALISE"))
+                .andExpect(jsonPath("$.lida").value(true))
+                .andExpect(jsonPath("$.alvoSuspenso").value(false));
+
+        assertEquals(1, objectMapper.readTree(
+                mockMvc.perform(get("/api/produtos").param("termo", "Teclado")).andReturn().getResponse().getContentAsString()
+        ).size());
+
+        // Admin decide deixar passar -> denúncia some
+        mockMvc.perform(post("/api/admin/denuncias/" + denunciaId + "/deixar-passar")
+                        .header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isNoContent());
+
+        JsonNode listaPosPassar = objectMapper.readTree(
+                mockMvc.perform(get("/api/admin/denuncias").header("Authorization", "Bearer " + tokenAdmin))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString()
+        );
+        assertEquals(0, listaPosPassar.size());
     }
 }

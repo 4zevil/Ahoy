@@ -36,6 +36,9 @@ public class Denuncia {
     @Column(nullable = false, length = 20)
     private StatusDenuncia status = StatusDenuncia.EM_ANALISE;
 
+    @Column(name = "lida", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean lida = false;
+
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "denunciante_id", nullable = false)
     private Cliente denunciante;
@@ -84,6 +87,16 @@ public class Denuncia {
         this.status = novoStatus;
     }
 
+    public void marcarComoLida() {
+        this.lida = true;
+    }
+
+    public void exigirLidaParaDecisao() {
+        if (!this.lida) {
+            throw new RegraDeNegocioException("É necessário ler a denúncia antes de deixar passar ou suspender.");
+        }
+    }
+
     public TipoAlvoDenuncia getTipoAlvo() {
         return produtoDenunciado != null ? TipoAlvoDenuncia.PRODUTO : TipoAlvoDenuncia.VENDEDOR;
     }
@@ -94,6 +107,7 @@ public class Denuncia {
     public String getDescricao() { return descricao; }
     public LocalDateTime getDataHora() { return dataHora; }
     public StatusDenuncia getStatus() { return status; }
+    public boolean isLida() { return lida; }
     public Cliente getDenunciante() { return denunciante; }
     public Produto getProdutoDenunciado() { return produtoDenunciado; }
     public Vendedor getVendedorDenunciado() { return vendedorDenunciado; }

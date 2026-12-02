@@ -1,9 +1,12 @@
 package br.com.ahoy.service;
 
+import br.com.ahoy.domain.enums.StatusConta;
 import br.com.ahoy.domain.enums.StatusDenuncia;
+import br.com.ahoy.domain.enums.StatusProduto;
 import br.com.ahoy.domain.enums.TipoAlvoDenuncia;
 import br.com.ahoy.domain.model.*;
 import br.com.ahoy.domain.validation.RegraDeNegocioException;
+import br.com.ahoy.domain.validation.Validacao;
 import br.com.ahoy.dto.AuthDtos;
 import br.com.ahoy.dto.CatalogoDtos;
 import br.com.ahoy.dto.DenunciaDtos;
@@ -16,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -126,6 +130,16 @@ public class AdminService {
     }
 
     @Transactional
+    public AuthDtos.UsuarioResumoResponse atualizarSaldoCliente(Long usuarioId, BigDecimal novoSaldo) {
+        Usuario alvo = sharedLookupService.obterUsuario(usuarioId);
+        if (!(alvo instanceof Cliente cliente)) {
+            throw new RegraDeNegocioException("Apenas contas de cliente possuem saldo de compras.");
+        }
+        cliente.definirSaldo(novoSaldo);
+        return DtoMapper.toUsuarioResumo(usuarioRepository.save(cliente));
+    }
+
+    @Transactional
     public CatalogoDtos.ProdutoResumoResponse suspenderProduto(Long produtoId, String motivo) {
         Produto produto = sharedLookupService.obterProduto(produtoId);
         produto.suspender(motivo);
@@ -147,17 +161,94 @@ public class AdminService {
         sharedLookupService.validarPeriodo(dataInicio, dataFim);
         LocalDateTime inicio = dataInicio != null ? dataInicio.atStartOfDay() : null;
         LocalDateTime fim = dataFim != null ? dataFim.atTime(LocalTime.MAX) : null;
-        return denunciaRepository.buscarComFiltros(status, tipoAlvo, inicio, fim).stream()
+        boolean apenasProduto = tipoAlvo == TipoAlvoDenuncia.PRODUTO;
+        boolean apenasVendedor = tipoAlvo == TipoAlvoDenuncia.VENDEDOR;
+        return denunciaRepository.buscarComFiltros(status, apenasProduto, apenasVendedor, inicio, fim).stream()
                 .map(d -> DtoMapper.toDenunciaResponse(d, false))
                 .toList();
     }
 
     @Transactional
+    public DenunciaDtos.DenunciaResponse marcarDenunciaComoLida(Long id) {
+        Denuncia denuncia = obterDenunciaComDetalhes(id);
+        denuncia.marcarComoLida();
+        return DtoMapper.toDenunciaResponse(denunciaRepository.save(denuncia), false);
+    }
+
+    @Transactional
+    public void deixarPassarDenuncia(Long id) {
+        Denuncia denuncia = obterDenunciaComDetalhes(id);
+        denuncia.exigirLidaParaDecisao();
+        if (denuncia.getStatus() == StatusDenuncia.PROCEDENTE) {
+            throw new RegraDeNegocioException("Reverta a suspensão aplicada antes de deixar a denúncia passar.");
+        }
+        denunciaRepository.delete(denuncia);
+    }
+
+    @Transactional
+    public DenunciaDtos.DenunciaResponse suspenderPorDenuncia(Long id, String motivo) {
+        if (Validacao.vazio(motivo)) {
+            throw new RegraDeNegocioException("O motivo da suspensão é obrigatório (RN15).");
+        }
+        Denuncia denuncia = obterDenunciaComDetalhes(id);
+        denuncia.exigirLidaParaDecisao();
+        if (denuncia.getProdutoDenunciado() != null) {
+            Produto produto = denuncia.getProdutoDenunciado();
+            if (produto.getStatus() != StatusProduto.SUSPENSO) {
+                produto.suspender(motivo);
+                produtoRepository.save(produto);
+            }
+        } else if (denuncia.getVendedorDenunciado() != null) {
+            Vendedor vendedor = denuncia.getVendedorDenunciado();
+            if (vendedor.getStatus() != StatusConta.SUSPENSA) {
+                vendedor.suspender(motivo);
+                usuarioRepository.save(vendedor);
+            }
+        }
+        denuncia.alterarStatus(StatusDenuncia.PROCEDENTE);
+        return DtoMapper.toDenunciaResponse(denunciaRepository.save(denuncia), false);
+    }
+
+    @Transactional
+    public DenunciaDtos.DenunciaResponse reverterDecisaoDenuncia(Long id) {
+        Denuncia denuncia = obterDenunciaComDetalhes(id);
+        if (denuncia.getStatus() != StatusDenuncia.PROCEDENTE) {
+            throw new RegraDeNegocioException("Apenas denúncias com suspensão aplicada podem ter a decisão revertida.");
+        }
+        if (denuncia.getProdutoDenunciado() != null) {
+            Produto produto = denuncia.getProdutoDenunciado();
+            if (produto.getStatus() == StatusProduto.SUSPENSO) {
+                produto.reativarPeloAdmin();
+                produtoRepository.save(produto);
+            }
+        } else if (denuncia.getVendedorDenunciado() != null) {
+            Vendedor vendedor = denuncia.getVendedorDenunciado();
+            if (vendedor.getStatus() == StatusConta.SUSPENSA) {
+                vendedor.reativar();
+                usuarioRepository.save(vendedor);
+            }
+        }
+        denuncia.alterarStatus(StatusDenuncia.EM_ANALISE);
+        denuncia.marcarComoLida();
+        return DtoMapper.toDenunciaResponse(denunciaRepository.save(denuncia), false);
+    }
+
+    @Transactional
     public DenunciaDtos.DenunciaResponse atualizarStatusDenuncia(Long id, StatusDenuncia status) {
-        Denuncia denuncia = denunciaRepository.findById(id)
-                .orElseThrow(() -> new RegraDeNegocioException("Denúncia não encontrada.", HttpStatus.NOT_FOUND));
+        Denuncia denuncia = obterDenunciaComDetalhes(id);
+        denuncia.exigirLidaParaDecisao();
+        if (status == StatusDenuncia.IMPROCEDENTE) {
+            DenunciaDtos.DenunciaResponse resposta = DtoMapper.toDenunciaResponse(denuncia, false);
+            denunciaRepository.delete(denuncia);
+            return resposta;
+        }
         denuncia.alterarStatus(status);
         return DtoMapper.toDenunciaResponse(denunciaRepository.save(denuncia), false);
+    }
+
+    private Denuncia obterDenunciaComDetalhes(Long id) {
+        return denunciaRepository.findByIdComDetalhes(id)
+                .orElseThrow(() -> new RegraDeNegocioException("Denúncia não encontrada.", HttpStatus.NOT_FOUND));
     }
 
     @Transactional

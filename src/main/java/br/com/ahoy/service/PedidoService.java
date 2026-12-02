@@ -2,9 +2,11 @@ package br.com.ahoy.service;
 
 import br.com.ahoy.domain.model.*;
 import br.com.ahoy.domain.validation.RegraDeNegocioException;
+import br.com.ahoy.dto.AuthDtos;
 import br.com.ahoy.dto.DtoMapper;
 import br.com.ahoy.dto.PedidoDtos;
 import br.com.ahoy.repository.CarrinhoRepository;
+import br.com.ahoy.repository.ClienteRepository;
 import br.com.ahoy.repository.EnderecoRepository;
 import br.com.ahoy.repository.PedidoRepository;
 import br.com.ahoy.repository.ProdutoRepository;
@@ -28,6 +30,7 @@ public class PedidoService {
 
     private final SharedLookupService sharedLookupService;
     private final CarrinhoRepository carrinhoRepository;
+    private final ClienteRepository clienteRepository;
     private final EnderecoRepository enderecoRepository;
     private final ProdutoRepository produtoRepository;
     private final PedidoRepository pedidoRepository;
@@ -36,6 +39,7 @@ public class PedidoService {
 
     public PedidoService(SharedLookupService sharedLookupService,
                          CarrinhoRepository carrinhoRepository,
+                         ClienteRepository clienteRepository,
                          EnderecoRepository enderecoRepository,
                          ProdutoRepository produtoRepository,
                          PedidoRepository pedidoRepository,
@@ -43,6 +47,7 @@ public class PedidoService {
                          PasswordEncoder passwordEncoder) {
         this.sharedLookupService = sharedLookupService;
         this.carrinhoRepository = carrinhoRepository;
+        this.clienteRepository = clienteRepository;
         this.enderecoRepository = enderecoRepository;
         this.produtoRepository = produtoRepository;
         this.pedidoRepository = pedidoRepository;
@@ -50,24 +55,33 @@ public class PedidoService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    @Transactional(readOnly = true)
+    public AuthDtos.SaldoResponse obterSaldoCliente() {
+        Cliente cliente = sharedLookupService.obterClienteAutenticado();
+        return new AuthDtos.SaldoResponse(cliente.getSaldo());
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public PedidoDtos.PedidoResponse finalizarCompra(PedidoDtos.FinalizarCompraRequest req) {
-        Cliente cliente = sharedLookupService.obterClienteAutenticado();
+        Cliente clienteAutenticado = sharedLookupService.obterClienteAutenticado();
 
-        if (!cliente.conferirSenha(req.senhaConfirmacao(), passwordEncoder)) {
+        if (!clienteAutenticado.conferirSenha(req.senhaConfirmacao(), passwordEncoder)) {
             throw new RegraDeNegocioException("Senha de confirmação incorreta.", HttpStatus.UNAUTHORIZED);
         }
 
-        Carrinho carrinho = carrinhoRepository.findByClienteIdWithItens(cliente.getId()).orElse(null);
+        Carrinho carrinho = carrinhoRepository.findByClienteIdWithItens(clienteAutenticado.getId()).orElse(null);
         if (carrinho == null || carrinho.estaVazio()) {
             throw new RegraDeNegocioException("Não é possível finalizar um pedido vazio (RN04).");
         }
 
-        Endereco endereco = enderecoRepository.findByIdAndClienteId(req.enderecoId(), cliente.getId())
+        Endereco endereco = enderecoRepository.findByIdAndClienteId(req.enderecoId(), clienteAutenticado.getId())
                 .orElseThrow(() -> new RegraDeNegocioException(
                         "Endereço de entrega não encontrado. Cadastre um endereço antes de finalizar a compra (UC003 / RF17)."));
 
-        // Lock pessimista em ordem determinística para evitar deadlocks sob concorrência (RNF06).
+        // Lock pessimista do cliente e dos produtos em ordem determinística para evitar deadlocks sob concorrência (RNF06).
+        Cliente cliente = clienteRepository.findByIdForUpdate(clienteAutenticado.getId())
+                .orElseThrow(() -> new RegraDeNegocioException("Cliente não encontrado.", HttpStatus.NOT_FOUND));
+
         List<ItemCarrinho> itensOrdenados = carrinho.getItens().stream()
                 .sorted(Comparator.comparing(ic -> ic.getProduto().getId()))
                 .toList();
@@ -88,8 +102,12 @@ public class PedidoService {
                         .multiply(BigDecimal.valueOf(ic.getQuantidade())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        cliente.exigirSaldoSuficiente(valorTotal);
+
         Pagamento pagamento = pagamentoService.criarEProcessarPagamento(
                 req.tipoPagamento(), valorTotal, req.cartao());
+
+        cliente.debitarSaldo(valorTotal);
 
         Pedido pedido = new Pedido(cliente, endereco.paraSnapshot(), carrinho.getItens(), pagamento);
         for (ItemPedido itemPedido : pedido.getItens()) {
@@ -102,6 +120,7 @@ public class PedidoService {
         pedido = pedidoRepository.saveAndFlush(pedido);
         pedido.gerarNotaFiscal();
         pedido = pedidoRepository.save(pedido);
+        clienteRepository.save(cliente);
 
         carrinho.limpar();
         carrinhoRepository.save(carrinho);
@@ -135,6 +154,7 @@ public class PedidoService {
     @Transactional
     public PedidoDtos.PedidoResponse cancelarPedido(Long pedidoId) {
         Pedido pedido = obterPedidoDoCliente(pedidoId);
+        clienteRepository.findByIdForUpdate(pedido.getCliente().getId());
         pedido.cancelar();
         Pedido salvo = pedidoRepository.save(pedido);
         return DtoMapper.toPedidoResponse(salvo);

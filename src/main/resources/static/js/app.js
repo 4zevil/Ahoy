@@ -83,7 +83,9 @@
         if (!s) {
             userArea.innerHTML = '';
         } else {
-            const extra = s.perfil === 'ADMIN' ? ` (${s.nivelAcesso})` : (s.nomeLoja ? ` • ${s.nomeLoja}` : '');
+            const extra = s.perfil === 'ADMIN'
+                ? ` (${s.nivelAcesso})`
+                : (s.perfil === 'CLIENTE' ? ` • Saldo: ${money(s.saldo ?? 0)}` : (s.nomeLoja ? ` • ${s.nomeLoja}` : ''));
             userArea.innerHTML = `
                 <span class="user-pill">${esc(s.nome)} • ${esc(s.perfil)}${esc(extra)}</span>
                 <button type="button" class="nav-btn" id="btnAlterarSenha">Senha</button>
@@ -138,6 +140,9 @@
         try {
             const c = await request('/api/cliente/carrinho');
             cartCount = (c.itens || []).reduce((acc, i) => acc + i.quantidade, 0);
+            if (c.saldoDisponivel !== undefined && c.saldoDisponivel !== null) {
+                setSession({ ...s, saldo: c.saldoDisponivel });
+            }
         } catch {
             cartCount = 0;
         }
@@ -369,11 +374,20 @@
             request('/api/cliente/enderecos')
         ]);
         cartCount = (carrinho.itens || []).reduce((acc, i) => acc + i.quantidade, 0);
+        const sessaoAtual = getSession();
+        if (sessaoAtual && carrinho.saldoDisponivel !== undefined && carrinho.saldoDisponivel !== null) {
+            setSession({ ...sessaoAtual, saldo: carrinho.saldoDisponivel });
+        }
         renderNavigation();
 
         const container = $('carrinhoConteudo');
         if (!carrinho.itens.length) {
-            container.innerHTML = '<div class="card">Seu carrinho está vazio. Explore a vitrine para adicionar produtos!</div>';
+            container.innerHTML = `
+                <div class="card stack">
+                    <div>Saldo disponível na conta: <strong>${money(carrinho.saldoDisponivel)}</strong></div>
+                    <div>Seu carrinho está vazio. Explore a vitrine para adicionar produtos!</div>
+                </div>
+            `;
             return;
         }
 
@@ -399,23 +413,45 @@
             ? enderecos.map(e => `<option value="${e.id}">${esc(e.formatado)}</option>`).join('')
             : '<option value="">Nenhum endereço cadastrado</option>';
 
+        const saldoRestante = Number(carrinho.saldoDisponivel || 0) - Number(carrinho.valorTotal || 0);
+        const alertaSaldoHtml = carrinho.saldoSuficiente
+            ? ''
+            : `<div id="alertaSaldoInsuficiente" class="alert alert-danger" role="status" aria-live="polite" tabindex="-1">
+                    ⚠️ Saldo insuficiente na conta. Disponível: <strong>${money(carrinho.saldoDisponivel)}</strong>;
+                    total do pedido: <strong>${money(carrinho.valorTotal)}</strong>
+                    (faltam <strong>${money(Math.abs(saldoRestante))}</strong>). Reduza ou remova itens para continuar.
+               </div>`;
+
         container.innerHTML = `
             <div class="card">
                 <h3>Itens no carrinho</h3>
                 ${carrinho.possuiIndisponiveis ? '<div class="alert alert-danger">Há itens indisponíveis ou acima do estoque. Ajuste ou remova antes de finalizar.</div>' : ''}
+                ${alertaSaldoHtml}
                 ${itensHtml}
-                <div class="section-header" style="margin-top:16px;margin-bottom:0">
-                    <span>Total do pedido</span>
-                    <strong class="product-price">${money(carrinho.valorTotal)}</strong>
+                <div class="stack" style="margin-top:16px;gap:6px">
+                    <div class="section-header" style="margin:0">
+                        <span>Saldo disponível na conta</span>
+                        <strong>${money(carrinho.saldoDisponivel)}</strong>
+                    </div>
+                    <div class="section-header" style="margin:0">
+                        <span>Total do pedido</span>
+                        <strong class="product-price">${money(carrinho.valorTotal)}</strong>
+                    </div>
+                    <div class="section-header" style="margin:0">
+                        <span>${carrinho.saldoSuficiente ? 'Saldo após a compra' : 'Valor excedente ao saldo'}</span>
+                        <strong style="color:${carrinho.saldoSuficiente ? 'var(--success)' : 'var(--danger)'}">
+                            ${money(Math.abs(saldoRestante))}
+                        </strong>
+                    </div>
                 </div>
             </div>
-            <form id="formCheckout" class="card form-grid">
-                <h3>Finalizar Compra (UC003)</h3>
-                <label>Endereço de entrega *
+            <form id="formCheckout" class="card form-grid" aria-labelledby="tituloCheckout">
+                <h3 id="tituloCheckout">Finalizar Compra (UC003)</h3>
+                <label for="chkEndereco">Endereço de entrega *
                     <select name="enderecoId" id="chkEndereco" required>${endOptions}</select>
                 </label>
                 ${!enderecos.length ? '<button type="button" class="btn btn-outline" id="btnIrEnderecos">Cadastrar endereço agora</button>' : ''}
-                <label>Forma de pagamento *
+                <label for="chkTipoPagamento">Forma de pagamento *
                     <select name="tipoPagamento" id="chkTipoPagamento">
                         <option value="CARTAO">Cartão de Crédito</option>
                         <option value="PIX">PIX</option>
@@ -423,18 +459,25 @@
                     </select>
                 </label>
                 <div id="boxCartao" class="stack">
-                    <label>Número do cartão *<input type="text" id="cardNumero" placeholder="Somente dígitos (Luhn válido)"></label>
-                    <label>Titular * <span class="muted">(Dica de teste: use "RECUSADO" para simular recusa)</span>
-                        <input type="text" id="cardTitular" placeholder="NOME NO CARTÃO">
+                    <label for="cardNumero">Número do cartão *
+                        <input type="text" id="cardNumero" name="numeroCartao" autocomplete="cc-number" inputmode="numeric" placeholder="Somente dígitos (Luhn válido)">
+                    </label>
+                    <label for="cardTitular">Titular * <span class="muted">(Dica de teste: use "RECUSADO" para simular recusa)</span>
+                        <input type="text" id="cardTitular" name="titularCartao" autocomplete="cc-name" placeholder="NOME NO CARTÃO">
                     </label>
                     <div class="grid-2">
-                        <label>Validade (MM/AA) *<input type="text" id="cardValidade" placeholder="12/28"></label>
-                        <label>CVV * (não armazenado)<input type="password" id="cardCvv" maxlength="4" placeholder="123"></label>
+                        <label for="cardValidade">Validade (MM/AA) *
+                            <input type="text" id="cardValidade" name="validadeCartao" autocomplete="cc-exp" placeholder="12/28">
+                        </label>
+                        <label for="cardCvv">CVV * (não armazenado)
+                            <input type="password" id="cardCvv" name="cvvCartao" autocomplete="cc-csc" inputmode="numeric" maxlength="4" placeholder="123">
+                        </label>
                     </div>
                 </div>
-                <label>Confirme sua senha para aprovar a compra *
-                    <input type="password" id="chkSenha" required placeholder="Sua senha de login">
+                <label for="chkSenha">Confirme sua senha para aprovar a compra *
+                    <input type="password" id="chkSenha" name="senhaConfirmacao" autocomplete="current-password" required placeholder="Sua senha de login">
                 </label>
+                ${!carrinho.saldoSuficiente ? '<div class="alert alert-danger" role="status">⚠️ Compra bloqueada: o valor do pedido excede o saldo disponível na conta.</div>' : ''}
                 <button type="submit" class="btn btn-primary btn-block" ${carrinho.possuiIndisponiveis || !enderecos.length ? 'disabled' : ''}>
                     Confirmar e Pagar ${money(carrinho.valorTotal)}
                 </button>
@@ -456,6 +499,11 @@
 
         $('formCheckout').onsubmit = async (ev) => {
             ev.preventDefault();
+            if (!carrinho.saldoSuficiente) {
+                toast(`Saldo insuficiente na conta (${money(carrinho.saldoDisponivel)}).`, true);
+                $('alertaSaldoInsuficiente')?.focus();
+                return;
+            }
             const tipoPagamento = $('chkTipoPagamento').value;
             const payload = {
                 enderecoId: Number($('chkEndereco').value),
@@ -564,7 +612,8 @@
             if (!confirm('Confirma o cancelamento do pedido com estorno e reposição de estoque?')) return;
             try {
                 await request(`/api/cliente/pedidos/${b.dataset.cancelar}/cancelar`, { method: 'POST' });
-                toast('Pedido cancelado e pagamento estornado.');
+                await atualizarBadgeCarrinho();
+                toast('Pedido cancelado e saldo estornado para sua conta.');
                 await carregarPedidosCliente();
             } catch (e) { toast(e.message, true); }
         });
@@ -896,39 +945,145 @@
             el.innerHTML = '<div class="card">Nenhuma denúncia encontrada para os filtros selecionados.</div>';
             return;
         }
-        el.innerHTML = lista.map(d => `
+        el.innerHTML = lista.map(d => {
+            const emAnalise = d.status === 'EM_ANALISE';
+            const suspensaGuardada = d.status === 'PROCEDENTE';
+            const etiquetaLeitura = emAnalise
+                ? (d.lida ? '<span class="badge badge-info">Lida</span>' : '<span class="badge badge-warn">Não lida</span>')
+                : '<span class="badge badge-danger">Suspensão guardada</span>';
+            return `
             <div class="card stack">
                 <div class="btn-row" style="justify-content:space-between">
                     <strong>${esc(d.protocolo)} — ${esc(d.tipoAlvo)}: ${esc(d.alvoNome)} (#${d.alvoId})</strong>
-                    ${badgeStatus(d.status)}
+                    <div class="btn-row">
+                        ${etiquetaLeitura}
+                        ${badgeStatus(d.status)}
+                    </div>
                 </div>
                 <div class="muted">Denunciante: ${esc(d.denuncianteNome)} • Motivo: ${esc(d.motivo)} • ${dateTime(d.dataHora)}</div>
-                <p style="margin:0">${esc(d.descricao)}</p>
+                ${emAnalise && !d.lida
+                    ? '<p class="muted" style="margin:0">Leia a denúncia antes de decidir entre deixar passar ou suspender.</p>'
+                    : `<p style="margin:0">${esc(d.descricao)}</p>`}
+                ${suspensaGuardada
+                    ? `<div class="muted">${d.alvoSuspenso ? 'Situação do alvo: suspenso (guardado para eventual reversão).' : 'Situação do alvo: reativado.'}</div>`
+                    : ''}
                 <div class="btn-row">
-                    <button type="button" class="btn btn-xs btn-success" data-den-st="${d.id}|PROCEDENTE">Marcar Procedente</button>
-                    <button type="button" class="btn btn-xs btn-ghost" data-den-st="${d.id}|IMPROCEDENTE">Marcar Improcedente</button>
-                    <button type="button" class="btn btn-xs btn-danger" data-susp-alvo="${d.tipoAlvo}|${d.alvoId}|${esc(d.alvoNome)}">
-                        Suspender ${d.tipoAlvo === 'PRODUTO' ? 'Anúncio' : 'Conta'}
+                    <button type="button" class="btn btn-xs ${emAnalise && !d.lida ? 'btn-primary' : 'btn-outline'}" data-ler-den="${d.id}">
+                        ${emAnalise && !d.lida ? 'Ler denúncia' : 'Ler detalhes'}
                     </button>
+                    ${emAnalise && d.lida ? `
+                        <button type="button" class="btn btn-xs btn-ghost" data-passar-den="${d.id}">Deixar passar</button>
+                        <button type="button" class="btn btn-xs btn-danger" data-susp-den="${d.id}">
+                            Suspender ${d.tipoAlvo === 'PRODUTO' ? 'Anúncio' : 'Conta'}
+                        </button>
+                    ` : ''}
+                    ${suspensaGuardada ? `
+                        <button type="button" class="btn btn-xs btn-success" data-reverter-den="${d.id}">
+                            Voltar atrás (Reativar)
+                        </button>
+                    ` : ''}
                 </div>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('');
 
-        el.querySelectorAll('[data-den-st]').forEach(b => {
-            const [id, status] = b.dataset.denSt.split('|');
-            b.onclick = async () => {
-                try {
-                    await request(`/api/admin/denuncias/${id}/status`, { method: 'PATCH', body: { status } });
-                    toast('Status da denúncia atualizado.');
-                    await carregarDenunciasAdmin();
-                } catch (e) { toast(e.message, true); }
-            };
+        const map = new Map(lista.map(d => [String(d.id), d]));
+        el.querySelectorAll('[data-ler-den]').forEach(b => {
+            b.onclick = () => abrirModalLeituraDenuncia(b.dataset.lerDen);
         });
+        el.querySelectorAll('[data-passar-den]').forEach(b => {
+            b.onclick = () => deixarPassarDenuncia(b.dataset.passarDen);
+        });
+        el.querySelectorAll('[data-susp-den]').forEach(b => {
+            const d = map.get(b.dataset.suspDen);
+            b.onclick = () => abrirModalSuspensaoPorDenuncia(d);
+        });
+        el.querySelectorAll('[data-reverter-den]').forEach(b => {
+            b.onclick = () => reverterDecisaoDenuncia(b.dataset.reverterDen);
+        });
+    }
 
-        el.querySelectorAll('[data-susp-alvo]').forEach(b => {
-            const [tipo, id, nome] = b.dataset.suspAlvo.split('|');
-            b.onclick = () => abrirModalSuspensao(tipo === 'PRODUTO' ? 'produto' : 'usuario', id, nome, carregarDenunciasAdmin);
-        });
+    async function abrirModalLeituraDenuncia(id) {
+        try {
+            const d = await request(`/api/admin/denuncias/${id}/ler`, { method: 'PATCH' });
+            const emAnalise = d.status === 'EM_ANALISE';
+            const suspensaGuardada = d.status === 'PROCEDENTE';
+            openModal(`Denúncia ${d.protocolo}`, `
+                <div class="stack">
+                    <div class="btn-row" style="justify-content:space-between">
+                        <strong>${esc(d.tipoAlvo)}: ${esc(d.alvoNome)} (#${d.alvoId})</strong>
+                        ${badgeStatus(d.status)}
+                    </div>
+                    <div class="muted">Denunciante: ${esc(d.denuncianteNome)} • ${dateTime(d.dataHora)}</div>
+                    <div><strong>Motivo:</strong> ${esc(d.motivo)}</div>
+                    <div class="card" style="background:var(--surface-alt)">
+                        <strong>Descrição da denúncia</strong>
+                        <p style="margin:6px 0 0;white-space:pre-wrap">${esc(d.descricao)}</p>
+                    </div>
+                    <div class="btn-row">
+                        ${emAnalise ? `
+                            <button type="button" class="btn btn-ghost" id="btnModalPassarDen">Deixar passar</button>
+                            <button type="button" class="btn btn-danger" id="btnModalSuspDen">
+                                Suspender ${d.tipoAlvo === 'PRODUTO' ? 'Anúncio' : 'Conta'}
+                            </button>
+                        ` : ''}
+                        ${suspensaGuardada ? `
+                            <button type="button" class="btn btn-success" id="btnModalReverterDen">
+                                Voltar atrás (Reativar)
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `);
+            if ($('btnModalPassarDen')) {
+                $('btnModalPassarDen').onclick = () => deixarPassarDenuncia(d.id);
+            }
+            if ($('btnModalSuspDen')) {
+                $('btnModalSuspDen').onclick = () => abrirModalSuspensaoPorDenuncia(d);
+            }
+            if ($('btnModalReverterDen')) {
+                $('btnModalReverterDen').onclick = () => reverterDecisaoDenuncia(d.id);
+            }
+            await carregarDenunciasAdmin();
+        } catch (e) { toast(e.message, true); }
+    }
+
+    async function deixarPassarDenuncia(id) {
+        try {
+            await request(`/api/admin/denuncias/${id}/deixar-passar`, { method: 'POST' });
+            closeModal();
+            toast('Denúncia deixada passar e removida.');
+            await carregarDenunciasAdmin();
+        } catch (e) { toast(e.message, true); }
+    }
+
+    function abrirModalSuspensaoPorDenuncia(d) {
+        openModal(`Suspender ${d.tipoAlvo === 'PRODUTO' ? 'Anúncio' : 'Conta'}: ${d.alvoNome}`, `
+            <form id="formSuspDen" class="form-grid" aria-labelledby="modalTitle">
+                <label for="inputMotivoSuspDen">Motivo obrigatório (RN15) *
+                    <textarea id="inputMotivoSuspDen" name="motivo" rows="3" required placeholder="Descreva a justificativa da suspensão..."></textarea>
+                </label>
+                <button type="submit" class="btn btn-danger">Confirmar Suspensão</button>
+            </form>
+        `);
+        $('formSuspDen').onsubmit = async (ev) => {
+            ev.preventDefault();
+            const motivo = new FormData(ev.target).get('motivo');
+            try {
+                await request(`/api/admin/denuncias/${d.id}/suspender`, { method: 'POST', body: { motivo } });
+                toast('Suspensão aplicada e denúncia mantida guardada.');
+                closeModal();
+                await carregarDenunciasAdmin();
+            } catch (e) { toast(e.message, true); }
+        };
+    }
+
+    async function reverterDecisaoDenuncia(id) {
+        try {
+            await request(`/api/admin/denuncias/${id}/reverter`, { method: 'POST' });
+            closeModal();
+            toast('Decisão revertida: alvo reativado e denúncia retornou para análise.');
+            await carregarDenunciasAdmin();
+        } catch (e) { toast(e.message, true); }
     }
 
     function abrirModalSuspensao(tipo, id, nome, onSuccess) {
@@ -953,6 +1108,27 @@
         };
     }
 
+    function abrirModalAjustarSaldo(id, nome, saldoAtual) {
+        openModal(`Ajustar Saldo: ${nome}`, `
+            <form id="formSaldoCliente" class="form-grid" aria-labelledby="modalTitle">
+                <label for="inputSaldoCliente">Saldo disponível (R$) *
+                    <input id="inputSaldoCliente" type="number" name="saldo" step="0.01" min="0" required value="${esc(saldoAtual)}">
+                </label>
+                <button type="submit" class="btn btn-primary">Salvar saldo</button>
+            </form>
+        `);
+        $('formSaldoCliente').onsubmit = async (ev) => {
+            ev.preventDefault();
+            const saldo = Number(new FormData(ev.target).get('saldo'));
+            try {
+                await request(`/api/admin/usuarios/${id}/saldo`, { method: 'PATCH', body: { saldo } });
+                toast('Saldo do cliente atualizado com sucesso.');
+                closeModal();
+                await carregarModeracaoAdmin();
+            } catch (e) { toast(e.message, true); }
+        };
+    }
+
     async function carregarModeracaoAdmin() {
         const [usuarios, produtos] = await Promise.all([
             request('/api/admin/usuarios'),
@@ -960,24 +1136,42 @@
         ]);
 
         $('adminUsuariosTabela').innerHTML = `
-            <table>
-                <thead><tr><th>ID</th><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ação</th></tr></thead>
-                <tbody>
-                    ${usuarios.map(u => `
+            <div tabindex="0" role="region" aria-label="Usuários cadastrados" class="table-wrap">
+                <table>
+                    <thead>
                         <tr>
-                            <td>#${u.id}</td>
-                            <td>${esc(u.nome)}${u.nomeLoja ? ` (${esc(u.nomeLoja)})` : ''}</td>
-                            <td>${esc(u.email)}</td>
-                            <td>${esc(u.perfil)}${u.nivelAcesso ? ` (${esc(u.nivelAcesso)})` : ''}</td>
-                            <td>${badgeStatus(u.status)}</td>
-                            <td>
-                                ${u.status !== 'SUSPENSA'
-                                    ? `<button type="button" class="btn btn-xs btn-danger" data-susp-u="${u.id}|${esc(u.nome)}">Suspender</button>`
-                                    : `<button type="button" class="btn btn-xs btn-success" data-reat-u="${u.id}">Reativar</button>`}
-                            </td>
-                        </tr>`).join('')}
-                </tbody>
-            </table>
+                            <th scope="col">ID</th>
+                            <th scope="col">Nome</th>
+                            <th scope="col">E-mail</th>
+                            <th scope="col">Perfil</th>
+                            <th scope="col">Saldo</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${usuarios.map(u => `
+                            <tr>
+                                <td>#${u.id}</td>
+                                <td>${esc(u.nome)}${u.nomeLoja ? ` (${esc(u.nomeLoja)})` : ''}</td>
+                                <td>${esc(u.email)}</td>
+                                <td>${esc(u.perfil)}${u.nivelAcesso ? ` (${esc(u.nivelAcesso)})` : ''}</td>
+                                <td>${u.perfil === 'CLIENTE' ? money(u.saldo) : '-'}</td>
+                                <td>${badgeStatus(u.status)}</td>
+                                <td>
+                                    <div class="btn-row">
+                                        ${u.perfil === 'CLIENTE'
+                                            ? `<button type="button" class="btn btn-xs btn-outline" data-saldo-u="${u.id}|${esc(u.nome)}|${u.saldo ?? 0}">Saldo</button>`
+                                            : ''}
+                                        ${u.status !== 'SUSPENSA'
+                                            ? `<button type="button" class="btn btn-xs btn-danger" data-susp-u="${u.id}|${esc(u.nome)}">Suspender</button>`
+                                            : `<button type="button" class="btn btn-xs btn-success" data-reat-u="${u.id}">Reativar</button>`}
+                                    </div>
+                                </td>
+                            </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
         `;
 
         $('adminProdutosTabela').innerHTML = `
@@ -1001,6 +1195,10 @@
             </table>
         `;
 
+        $('adminUsuariosTabela').querySelectorAll('[data-saldo-u]').forEach(b => {
+            const [id, nome, saldoAtual] = b.dataset.saldoU.split('|');
+            b.onclick = () => abrirModalAjustarSaldo(id, nome, saldoAtual);
+        });
         $('adminUsuariosTabela').querySelectorAll('[data-susp-u]').forEach(b => {
             const [id, nome] = b.dataset.suspU.split('|');
             b.onclick = () => abrirModalSuspensao('usuario', id, nome, carregarModeracaoAdmin);

@@ -1,8 +1,11 @@
 package br.com.ahoy.dto;
 
 import br.com.ahoy.domain.enums.NivelAcesso;
+import br.com.ahoy.domain.enums.StatusConta;
+import br.com.ahoy.domain.enums.StatusProduto;
 import br.com.ahoy.domain.model.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -22,7 +25,10 @@ public final class DtoMapper {
         String nomeLoja = null;
         Boolean bancariosValidados = null;
         NivelAcesso nivel = null;
-        if (u instanceof Vendedor v) {
+        BigDecimal saldo = null;
+        if (u instanceof Cliente c) {
+            saldo = c.getSaldo();
+        } else if (u instanceof Vendedor v) {
             nomeLoja = v.getNomeLoja();
             bancariosValidados = v.isDadosBancariosValidados();
         } else if (u instanceof Administrador a) {
@@ -31,7 +37,7 @@ public final class DtoMapper {
         return new AuthDtos.UsuarioResumoResponse(
                 u.getId(), u.getNome(), u.getEmail(), u.getCpf(), u.getTelefone(),
                 u.getTipoPerfil(), u.getStatus(), u.getMotivoSuspensao(),
-                nomeLoja, bancariosValidados, nivel
+                nomeLoja, bancariosValidados, nivel, saldo
         );
     }
 
@@ -72,10 +78,14 @@ public final class DtoMapper {
         String alvoNome = d.getProdutoDenunciado() != null
                 ? d.getProdutoDenunciado().getNome()
                 : d.getVendedorDenunciado().getNomeLoja();
+        boolean alvoSuspenso = d.getProdutoDenunciado() != null
+                ? d.getProdutoDenunciado().getStatus() == StatusProduto.SUSPENSO
+                : d.getVendedorDenunciado().getStatus() == StatusConta.SUSPENSA;
         return new DenunciaDtos.DenunciaResponse(
                 d.getId(), d.getProtocolo(), d.getMotivo(), d.getDescricao(), d.getDataHora(),
                 d.getStatus(), d.getTipoAlvo(), alvoId, alvoNome,
-                d.getDenunciante().getId(), d.getDenunciante().getNome(), jaExistiaEmAberto
+                d.getDenunciante().getId(), d.getDenunciante().getNome(), jaExistiaEmAberto,
+                d.isLida(), alvoSuspenso
         );
     }
 

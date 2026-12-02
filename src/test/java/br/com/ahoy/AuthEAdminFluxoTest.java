@@ -113,6 +113,20 @@ class AuthEAdminFluxoTest {
                         .header("Authorization", "Bearer " + tokenCliente))
                 .andExpect(status().isForbidden());
 
+        // Admin acessa denúncias sem filtros e com filtros (PRODUTO / VENDEDOR / status)
+        mockMvc.perform(get("/api/admin/denuncias")
+                        .header("Authorization", "Bearer " + tokenMaster))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/denuncias")
+                        .param("tipoAlvo", "PRODUTO")
+                        .param("status", "EM_ANALISE")
+                        .header("Authorization", "Bearer " + tokenMaster))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/denuncias")
+                        .param("tipoAlvo", "VENDEDOR")
+                        .header("Authorization", "Bearer " + tokenMaster))
+                .andExpect(status().isOk());
+
         // UC010: Master pré-cadastra um admin COMUM
         MvcResult novoAdmRes = mockMvc.perform(post("/api/admin/administradores")
                         .header("Authorization", "Bearer " + tokenMaster)
